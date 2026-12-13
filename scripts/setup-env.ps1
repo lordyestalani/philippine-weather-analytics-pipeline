@@ -20,8 +20,12 @@ if (-not (Test-Path -LiteralPath .env)) {
         throw 'Database volumes exist. Restore the original .env before starting. No credentials were generated.'
     }
 
-    $template = Get-Content -Raw .env.example
-    $settings = $template.Replace('replace_with_a_local_password', (New-LocalSecret)).Replace('replace_with_a_separate_local_password', (New-LocalSecret)).Replace('replace_with_a_generated_fernet_key', (New-LocalSecret -Fernet)).Replace('replace_with_a_generated_jwt_secret', (New-LocalSecret)).Replace('replace_with_a_local_admin_password', (New-LocalSecret))
+    $settings = Get-Content -Raw .env.example
+    $settings = $settings.Replace('replace_with_a_local_password', (New-LocalSecret))
+    $settings = $settings.Replace('replace_with_a_separate_local_password', (New-LocalSecret))
+    $settings = $settings.Replace('replace_with_a_generated_fernet_key', (New-LocalSecret -Fernet))
+    $settings = $settings.Replace('replace_with_a_generated_jwt_secret', (New-LocalSecret))
+    $settings = $settings.Replace('replace_with_a_local_admin_password', (New-LocalSecret))
     $path = Join-Path $PWD '.env'
     $stream = [IO.File]::Open($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
     try {
