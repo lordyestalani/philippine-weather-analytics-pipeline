@@ -26,6 +26,16 @@ class AnalyticsTests(unittest.TestCase):
         self.connection.execute((root / "sql" / "schema.sql").read_text(encoding="utf-8-sig"))
         self.connection.execute((root / "sql" / "analytics.sql").read_text(encoding="utf-8-sig"))
 
+    def test_quickstart_schema_check_and_repeat_setup(self):
+        directory = Path(__file__).resolve().parents[1] / "sql"
+        self.insert_hour()
+        for script in ("schema.sql", "check_schema.sql", "analytics.sql"):
+            self.connection.execute((directory / script).read_text(encoding="utf-8-sig"))
+        self.assertEqual(self.connection.execute("SELECT count(*) FROM latest_weather_hourly").fetchone(), (1,))
+        self.connection.execute("ALTER TABLE weather_forecasts DROP CONSTRAINT weather_forecasts_pkey")
+        with self.assertRaisesRegex(psycopg.errors.RaiseException, "Unexpected weather key"):
+            self.connection.execute((directory / "check_schema.sql").read_text(encoding="utf-8-sig"))
+
     def insert_hour(self, weather_time="2026-11-02T00:00", city="Manila", data_type="forecast", fetched_at="2026-11-02T00:00:00+00:00", temperature=24, humidity=50, rain=1, zone="Asia/Manila", source_file="fixture.json"):
         self.connection.execute(
             """INSERT INTO weather_forecasts (

@@ -59,6 +59,51 @@ The data represents **model forecasts, not weather-station observations**.
 
 Commands below use PowerShell from the repository root.
 
+### Option A — Quick start
+
+Use Windows PowerShell 5.1 or PowerShell 7, a running Docker Desktop with Linux
+containers and Docker Compose, and an internet connection. Allocate at least
+4 GB of memory to Docker, preferably 8 GB. Python runs inside Docker.
+
+```powershell
+.\start.ps1
+```
+
+On a fresh checkout the script creates a Git-ignored `.env` with five random
+secrets. It builds the shared Airflow image, starts PostgreSQL, and applies the
+schema and views in one transaction using `compose.quickstart.yaml`. It then
+starts Airflow and waits up to three minutes for the DAG to register.
+
+The script checks today's forecast in Asia/Manila. If any configured city lacks
+a complete day, it follows an active scheduled or quick-start run for that date
+or triggers `weather_etl` if needed. It waits up to 20 minutes, including retries.
+Look for **Weather pipeline ready** and 24 verified hours each for Manila, Cebu
+and Davao. Open [Airflow](http://localhost:8080) as `admin` using
+`AIRFLOW_ADMIN_PASSWORD` from `.env`. The script prints the configured ports.
+
+Run the same command again to reuse credentials and skip an already complete
+day. To request another snapshot and check that each city's data advanced, run
+
+```powershell
+.\start.ps1 -Refresh
+```
+
+- Keep your original `.env`. If database volumes exist and the file is missing,
+  restore it before retrying. Shell variables override the file. Replace any
+  template placeholders using [step 1](#1-prepare-the-environment).
+- If the schema check fails, review [upgrading an older database](#upgrade-an-older-database).
+  Quick start does not migrate existing keys or delete volumes.
+- If startup fails, check `docker compose ps -a` and `docker compose logs --tail 50`.
+  For a paused DAG, unpause it in Airflow. For a failed or timed-out run,
+  inspect the printed run ID before retrying. A timeout leaves the run active.
+- Use `docker compose stop` to stop local services. The report refresh remains
+  a separate desktop step.
+
+### Option B — Step-by-step setup
+
+Use this walkthrough to run the same pipeline manually or to work with local
+Python. You can skip it after a successful quick start.
+
 ### 1. Prepare the environment
 
 Requirements: Python 3.10+ (developed with 3.11), Docker Desktop with Linux
@@ -420,6 +465,13 @@ Report refresh reads PostgreSQL independently of Airflow.
 
 ## Tests
 
+Check the startup script without a running Docker engine. This uses the installed
+Compose CLI to parse settings in a temporary directory and simulates engine calls.
+
+```powershell
+.\tests\test-start.ps1
+```
+
 Run offline checks with local Python; database and DAG checks are skipped:
 
 ```powershell
@@ -447,6 +499,9 @@ sql/                   Schema, analytical views, and migration
 tests/                 Offline, PostgreSQL, and DAG checks
 power_bi/              Standalone weather_analytics.pbix
 docs/images/           Dashboard screenshot
+start.ps1              Local quick start and optional refresh
+scripts/setup-env.ps1  Local credential generation and validation
+compose.quickstart.yaml  One-time local weather database setup
 compose.yaml           Local services and persistent volumes
 requirements.txt       Python dependencies
 .env.example           Configuration template
