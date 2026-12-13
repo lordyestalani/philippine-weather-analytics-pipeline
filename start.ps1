@@ -18,7 +18,10 @@ try {
         throw 'Install Docker Desktop with Compose and Linux containers.'
     }
     $engine = docker info --format '{{.OSType}}'
-    if ($LASTEXITCODE -or $engine -ne 'linux') {
+    if ($LASTEXITCODE) {
+        throw 'Cannot reach Docker. Run docker info in this terminal and check engine status, context and access permissions.'
+    }
+    if ($engine -ne 'linux') {
         throw 'Start Docker Desktop in Linux container mode, then retry.'
     }
     Invoke-WeatherDocker compose version

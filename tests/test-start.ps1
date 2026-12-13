@@ -35,6 +35,10 @@ try {
     foreach ($item in 'scripts','start.ps1','.env.example','compose.yaml','compose.quickstart.yaml') {
         Copy-Item -LiteralPath (Join-Path $root $item) -Destination $temp -Recurse
     }
+    $failAt = 'info --format'
+    Assert-StartupFailure 'Cannot reach Docker'
+    Assert-WeatherTest (-not (Test-Path .env)) 'Created credentials without engine access'
+    $failAt = ''
     $project = if ($env:COMPOSE_PROJECT_NAME) { $env:COMPOSE_PROJECT_NAME } else { 'weather-etl' }
     $volumes = @("$($project)_weather_pgdata")
     Assert-StartupFailure 'Restore the original'
