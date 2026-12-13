@@ -34,6 +34,9 @@ try {
     $services = 'airflow-api-server','airflow-scheduler','airflow-dag-processor'
     Invoke-WeatherDocker compose up -d --no-build --wait --wait-timeout 180 @services
 
+    Write-Host 'Checking weather_etl in Airflow...'
+    Invoke-WeatherDocker compose run --rm -T --no-deps airflow-init python -m weather_etl.quickstart
+
     Write-Host "Airflow http://localhost:$($settings.WebPort) (admin, see AIRFLOW_ADMIN_PASSWORD)"
     Write-Host "PostgreSQL localhost:$($settings.DbPort) database $($settings.Database)"
 } finally {
