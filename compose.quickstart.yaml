@@ -1,0 +1,23 @@
+# Local setup only. Use with compose.yaml so the manual and EC2 paths stay independent.
+services:
+  weather-init:
+    image: postgres:17.11-bookworm
+    environment:
+      PGHOST: weather-db
+      PGDATABASE: ${WEATHER_DB_NAME:-weather}
+      PGUSER: ${WEATHER_DB_USER:-weather}
+      PGPASSWORD: ${WEATHER_DB_PASSWORD:?Set WEATHER_DB_PASSWORD in .env}
+    volumes:
+      - ./sql:/sql:ro
+    command:
+      - psql
+      - -X
+      - --single-transaction
+      - -v
+      - ON_ERROR_STOP=1
+      - -f
+      - /sql/schema.sql
+      - -f
+      - /sql/check_schema.sql
+      - -f
+      - /sql/analytics.sql
