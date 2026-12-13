@@ -23,7 +23,7 @@ class CoverageTests(unittest.TestCase):
         coverage.side_effect = [{}, FULL, FULL]
         qs.verify_or_collect(None, DAY, False)
         qs.verify_or_collect(None, DAY, False)
-        collect.assert_called_once_with(None, DAY)
+        collect.assert_called_once_with(None, DAY, False)
 
     def test_partial_recovery_requires_all_configured_cities(self, coverage, collect):
         coverage.side_effect = [{"Manila": 1}, {"Cebu": 1, "Manila": 1, "Other": 1}]
@@ -60,7 +60,8 @@ class AirflowTests(unittest.TestCase):
         session.post.assert_not_called()
 
     @patch.object(qs.time, "sleep")
-    def test_monitor_specific_run(self, sleep):
+    @patch.object(qs, "coverage", return_value={})
+    def test_monitor_specific_run(self, coverage, sleep):
         session = Mock()
         session.get.side_effect = [
             response(dag_runs=[]), response(state="running"), response(state="success")
@@ -69,6 +70,23 @@ class AirflowTests(unittest.TestCase):
         payload = session.post.call_args.kwargs["json"]
         self.assertEqual(payload["conf"], {"weather_date": str(DAY)})
         self.assertEqual(session.get.call_args.args[0], f"{qs.RUNS}/{payload['dag_run_id']}")
+
+    def test_follow_scheduled_run_for_manila_day(self):
+        session = Mock()
+        run = dict(run_type="scheduled", state="running", dag_run_id="scheduled__today",
+                   logical_date="2026-12-12T22:00:00Z")
+        yesterday = dict(run, dag_run_id="scheduled__old", logical_date="2026-12-11T22:00:00Z")
+        session.get.side_effect = [response(dag_runs=[yesterday, run]), response(state="success")]
+        qs.collect(session, DAY)
+        session.post.assert_not_called()
+        self.assertEqual(session.get.call_args.args[0], f"{qs.RUNS}/scheduled__today")
+
+    @patch.object(qs, "coverage", return_value=FULL)
+    def test_finished_during_lookup(self, coverage):
+        session = Mock()
+        session.get.return_value = response(dag_runs=[])
+        qs.collect(session, DAY)
+        session.post.assert_not_called()
 
     def test_resume_failed_run(self):
         session = Mock()
@@ -83,4 +101,4 @@ class AirflowTests(unittest.TestCase):
         session = Mock()
         session.get.return_value = response(dag_runs=[])
         with self.assertRaises(TimeoutError):
-            qs.collect(session, DAY)
+            qs.collect(session, DAY, refresh=True)

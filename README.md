@@ -75,8 +75,8 @@ schema and views in one transaction using `compose.quickstart.yaml`. It then
 starts Airflow and waits up to three minutes for the DAG to register.
 
 The script checks today's forecast in Asia/Manila. If any configured city lacks
-a complete day, it triggers `weather_etl` or resumes monitoring an active quick
-start for that date. It waits up to 20 minutes for that run, including retries.
+a complete day, it follows an active scheduled or quick-start run for that date
+or triggers `weather_etl` if needed. It waits up to 20 minutes, including retries.
 Look for **Weather pipeline ready** and 24 verified hours each for Manila, Cebu
 and Davao. Open [Airflow](http://localhost:8080) as `admin` using
 `AIRFLOW_ADMIN_PASSWORD` from `.env`. The script prints the configured ports.

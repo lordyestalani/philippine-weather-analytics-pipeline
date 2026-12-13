@@ -3,6 +3,7 @@
 import argparse
 import os
 import time
+from datetime import datetime
 from uuid import uuid4
 from urllib.parse import quote
 
@@ -11,7 +12,7 @@ import requests
 
 from weather_etl.cities import CITIES
 from weather_etl.load import database_settings
-from weather_etl.dates import today_in_manila
+from weather_etl.dates import MANILA, today_in_manila
 
 API = "http://airflow-api-server:8080"
 DAG = f"{API}/api/v2/dags/weather_etl"
@@ -43,17 +44,29 @@ def wait_for_dag(session):
     raise TimeoutError("weather_etl did not register. Check airflow-dag-processor logs.")
 
 
-def collect(session, day):
+def collect(session, day, refresh=False):
     # Resume a quick start interrupted while its run was still active.
     prefix = f"manual__quickstart_{day}_"
     response = session.get(RUNS, params={"state": ["queued", "running"]}, timeout=15)
     response.raise_for_status()
-    active = response.json()["dag_runs"]
+    active = [run for run in response.json()["dag_runs"] if run["state"] in ("running", "queued")]
     run_id = next(
         (run["dag_run_id"] for run in active
-         if run["state"] in ("running", "queued") and run["dag_run_id"].startswith(prefix)),
+         if run["dag_run_id"].startswith(prefix)),
         None,
     )
+    if run_id is None and not refresh:
+        # The scheduler can start today's run while the services become healthy.
+        for run in active:
+            if run.get("run_type") == "scheduled":
+                timestamp = datetime.fromisoformat(run["logical_date"] or run["run_after"])
+                if timestamp.astimezone(MANILA).date() == day:
+                    run_id = run["dag_run_id"]
+                    break
+        else:
+            # It may have finished between the first coverage check and the API call.
+            if expected_cities().issubset(coverage(day)):
+                return
     if run_id is None:
         run_id = prefix + uuid4().hex
         response = session.post(
@@ -95,11 +108,15 @@ def coverage(day):
         return dict(rows)
 
 
+def expected_cities():
+    return {city.name for city in CITIES.values()}
+
+
 def verify_or_collect(session, day, refresh):
-    cities = {city.name for city in CITIES.values()}
+    cities = expected_cities()
     before = coverage(day)
     if refresh or not cities.issubset(before):
-        collect(session, day)
+        collect(session, day, refresh)
         after = coverage(day)
         missing = cities.difference(after)
         if missing:
