@@ -1,12 +1,16 @@
 """Run the local quick start inside the existing Airflow image."""
 
+import argparse
 import os
 import time
 from uuid import uuid4
 from urllib.parse import quote
 
+import psycopg
 import requests
 
+from weather_etl.cities import CITIES
+from weather_etl.load import database_settings
 from weather_etl.dates import today_in_manila
 
 API = "http://airflow-api-server:8080"
@@ -78,11 +82,46 @@ def collect(session, day):
     raise TimeoutError(f"Run {run_id} is still pending after 20 minutes. Check Airflow.")
 
 
+def coverage(day):
+    with psycopg.connect(**database_settings()) as connection:
+        rows = connection.execute(
+            """
+            SELECT city, data_as_of_utc FROM daily_weather_summary
+            WHERE weather_date = %s AND timezone = 'Asia/Manila'
+              AND data_type = 'forecast' AND is_complete_day AND hours_available = 24
+            """,
+            (day,),
+        )
+        return dict(rows)
+
+
+def verify_or_collect(session, day, refresh):
+    cities = {city.name for city in CITIES.values()}
+    before = coverage(day)
+    if refresh or not cities.issubset(before):
+        collect(session, day)
+        after = coverage(day)
+        missing = cities.difference(after)
+        if missing:
+            raise RuntimeError(f"Incomplete forecast for {day}: {', '.join(sorted(missing))}")
+        if refresh:
+            stale = [city for city in cities if city in before and after[city] <= before[city]]
+            if stale:
+                raise RuntimeError(f"No newer forecast for {', '.join(sorted(stale))}")
+    else:
+        print("Today's forecast is complete. Skipping collection.")
+    for city in sorted(cities):
+        print(f"{city}: 24 verified forecast hours for {day} (Asia/Manila)")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--refresh", action="store_true")
+    args = parser.parse_args()
     with requests.Session() as session:
         login(session)
         wait_for_dag(session)
-        collect(session, today_in_manila())
+        verify_or_collect(session, today_in_manila(), args.refresh)
 
 
 if __name__ == "__main__":

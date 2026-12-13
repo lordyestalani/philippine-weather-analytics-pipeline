@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param()
+param([switch]$Refresh)
 
 $ErrorActionPreference = 'Stop'
 
@@ -35,7 +35,10 @@ try {
     Invoke-WeatherDocker compose up -d --no-build --wait --wait-timeout 180 @services
 
     Write-Host 'Checking weather_etl in Airflow...'
-    Invoke-WeatherDocker compose run --rm -T --no-deps airflow-init python -m weather_etl.quickstart
+    $command = 'python','-m','weather_etl.quickstart'
+    if ($Refresh) { $command += '--refresh' }
+    Invoke-WeatherDocker compose run --rm -T --no-deps airflow-init @command
+    Write-Host 'Weather pipeline ready.'
 
     Write-Host "Airflow http://localhost:$($settings.WebPort) (admin, see AIRFLOW_ADMIN_PASSWORD)"
     Write-Host "PostgreSQL localhost:$($settings.DbPort) database $($settings.Database)"
